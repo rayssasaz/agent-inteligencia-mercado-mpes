@@ -18,16 +18,26 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-# Load environment variables from .env file in the app directory
+# Load environment variables from app/.env first, then fallback to root .env
 env_path = Path(__file__).parent / ".env"
+root_env_path = Path(__file__).resolve().parent.parent / ".env"
 load_dotenv(dotenv_path=env_path)
+load_dotenv(dotenv_path=root_env_path, override=False)
+
+def _clean_env(var_name: str) -> str | None:
+    """Return environment variable value or None if unset, empty, or a placeholder."""
+    val = (os.getenv(var_name) or "").strip()
+    if not val or val.startswith("<") or "YOUR_" in val:
+        return None
+    return val
+
 
 # Authentication Configuration:
 # By default, uses AI Studio with GOOGLE_API_KEY from .env file.
 # To use Vertex AI instead, set GOOGLE_GENAI_USE_VERTEXAI=TRUE in your .env
 # and ensure you have Google Cloud credentials configured.
 
-if os.getenv("GOOGLE_API_KEY"):
+if _clean_env("GOOGLE_API_KEY"):
     # AI Studio mode (default): set explicitly so a stale env value cannot
     # silently override the detected auth mode.
     os.environ["GOOGLE_GENAI_USE_VERTEXAI"] = "False"
@@ -42,14 +52,6 @@ else:
     os.environ["GOOGLE_GENAI_USE_VERTEXAI"] = "True"
 
 
-def _clean_env(var_name: str) -> str | None:
-    """Return environment variable value or None if unset, empty, or a placeholder."""
-    val = (os.getenv(var_name) or "").strip()
-    if not val or val.startswith("<") or "YOUR_" in val:
-        return None
-    return val
-
-
 @dataclass
 class ResearchConfiguration:
     """Configuration for research-related models, auth mode, and datastores.
@@ -60,9 +62,13 @@ class ResearchConfiguration:
         max_search_iterations (int): Maximum search iterations allowed.
         use_vertex_ai (bool): Whether Vertex AI mode is active.
         datasebrae_data_store_id (str | None): Optional Vertex AI Search datastore ID.
-        portfolio_data_store_id (str | None): Optional Vertex AI Search datastore ID.
         sharepoint_data_store_id (str | None): Optional Vertex AI Search datastore ID.
         onedrive_data_store_id (str | None): Optional Vertex AI Search datastore ID.
+        portfolio_project_id (str | None): GCP project ID for BigQuery portfolio vector DB.
+        portfolio_dataset (str): BigQuery dataset for portfolio vector DB.
+        portfolio_table (str): BigQuery table for portfolio vector DB.
+        portfolio_model (str): BigQuery embedding model name.
+        portfolio_location (str): BigQuery location for portfolio vector DB.
     """
 
     critic_model: str = os.getenv("MODEL_NAME")  # type: ignore[assignment]
@@ -71,9 +77,14 @@ class ResearchConfiguration:
     use_vertex_ai: bool = os.getenv("GOOGLE_GENAI_USE_VERTEXAI", "False").lower() == "true"
 
     datasebrae_data_store_id: str | None = _clean_env("DATA_STORE_DATASEBRAE")
-    portfolio_data_store_id: str | None = _clean_env("DATA_STORE_PORTFOLIO")
     sharepoint_data_store_id: str | None = _clean_env("DATA_STORE_SHAREPOINT")
     onedrive_data_store_id: str | None = _clean_env("DATA_STORE_ONEDRIVE")
+
+    portfolio_project_id: str | None = _clean_env("PORTFOLIO_PROJECT_ID")
+    portfolio_dataset: str = _clean_env("PORTFOLIO_DATASET") or "portfolio_sebrae"
+    portfolio_table: str = _clean_env("PORTFOLIO_TABLE") or "catalogo_vetorial"
+    portfolio_model: str = _clean_env("PORTFOLIO_MODEL") or "gemini_embedding_model"
+    portfolio_location: str = _clean_env("PORTFOLIO_LOCATION") or "us-west1"
 
 
 config = ResearchConfiguration()

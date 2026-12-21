@@ -23,10 +23,12 @@ from dotenv import load_dotenv
 # already populated by the platform (Cloud Run, GKE, etc.), so a missing
 # .env is expected and not an error.
 load_dotenv(Path(__file__).parent / ".env")
+load_dotenv(Path(__file__).resolve().parent.parent / ".env", override=False)
 
 # AI Studio mode (GOOGLE_API_KEY set) runs without Cloud credentials, so the
 # project id lookup only applies to Vertex AI. Matches app/config.py.
-if not os.getenv("GOOGLE_API_KEY"):
+_api_key = (os.getenv("GOOGLE_API_KEY") or "").strip()
+if not _api_key or _api_key.startswith("<") or "YOUR_" in _api_key:
     import google.auth
 
     _, project_id = google.auth.default()

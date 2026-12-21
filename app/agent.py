@@ -31,6 +31,7 @@ from google.genai import types as genai_types
 from pydantic import BaseModel, Field
 
 from .config import config
+from .portfolio_tools import buscar_portfolio_sebrae, obter_detalhes_item
 
 
 # --- Structured Output Models ---
@@ -247,6 +248,37 @@ def _build_datastore_agent(
     )
 
 
+def _build_portfolio_agent() -> LlmAgent | None:
+    """Create the BigQuery vector-search subagent for Sebrae-SP Portfolio when active."""
+    if not (config.use_vertex_ai and config.portfolio_project_id):
+        return None
+    return LlmAgent(
+        name="agente_portfolio",
+        model=config.worker_model,
+        description=(
+            "Consulta produtos e kits ativos no catálogo vetorial do Portfólio "
+            "Sebrae-SP (cursos, consultorias, oficinas, palestras e kits)."
+        ),
+        instruction="""
+        Você é especialista no Portfólio de Soluções do Sebrae-SP e consulta o catálogo vetorial oficial de Produtos e Kits ativos.
+
+        **ESTRATÉGIA DE CONSULTA (SEMPRE EM DUAS ETAPAS QUANDO NECESSÁRIO):**
+        1. **Busca Semântica (`buscar_portfolio_sebrae`):**
+           - Traduza a necessidade, dor empresarial, setor e porte (MEI, ME, EPP) em uma consulta clara em linguagem natural no parâmetro `consulta`.
+           - Use filtros opcionais (`tipo_item`: "PRODUTO" ou "KIT"; `instrumento`: "Consultoria", "Curso", "Oficina", "Palestra"; `categoria`; `setor`; `segmento`) apenas quando tiver alta certeza de que são necessários.
+           - Se a busca retornar `status: "sem_resultados"`, relaxe os filtros (remova `instrumento`/`categoria`/`setor`/`segmento`) e refaça a busca com termos mais abrangentes.
+        2. **Detalhamento (`obter_detalhes_item`):**
+           - Para os itens mais aderentes retornados na busca (ou quando um `id_catalogo` específico for citado), chame `obter_detalhes_item(id_catalogo=...)` para confirmar vigência (`dt_vigencia`), descrição completa (`conteudo_texto`) e metadados operacionais/comerciais (`vl_custo`, `ds_competencia`, `ds_nivel_complexidade`, `in_disponivel_rae`, `id_contrato`, `id_produto_foco`).
+
+        **FORMATO DE RESPOSTA:**
+        - Responda sempre em português objetivo e fiel aos dados retornados pelas tools.
+        - Para cada solução recomendada, informe: `nm_item`, `id_catalogo`, `tipo_item` (`PRODUTO` ou `KIT`), `ds_instrumento`, `ds_categoria`, `ds_setor`/`ds_segmento`, `dt_vigencia`, objetivo/benefício prático para a dor da MPE e os principais detalhes operacionais obtidos via `obter_detalhes_item`.
+        - Nunca invente nomes de produtos, códigos, custos ou disponibilidades que não tenham sido retornados pelas ferramentas.
+        """,
+        tools=[buscar_portfolio_sebrae, obter_detalhes_item],
+    )
+
+
 # --- SUBAGENTES ESPECIALISTAS POR FONTE (Encapsulados via AgentTool) ---
 agente_datasebrae = _build_datastore_agent(
     name="agente_datasebrae",
@@ -259,16 +291,7 @@ agente_datasebrae = _build_datastore_agent(
     data_store_id=config.datasebrae_data_store_id,
 )
 
-agente_portfolio = _build_datastore_agent(
-    name="agente_portfolio",
-    description="Consulta cursos, consultorias, oficinas, programas e produtos oficiais do Portfólio Sebrae.",
-    instruction="""
-    Você é especialista no Portfólio de Soluções do Sebrae.
-    Busque produtos, cursos, consultorias, programas (ex: Sebraetec, ALI, Empretec, trilhas e oficinas) aderentes ao setor, porte (MEI/ME/EPP) e dores informadas.
-    Retorne o nome exato da solução, público-alvo, objetivo/benefício prático e a referência do documento consultado.
-    """,
-    data_store_id=config.portfolio_data_store_id,
-)
+agente_portfolio = _build_portfolio_agent()
 
 agente_sharepoint = _build_datastore_agent(
     name="agente_sharepoint",

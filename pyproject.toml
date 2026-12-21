@@ -5,6 +5,7 @@ requires-python = ">=3.11,<3.13"
 
 dependencies = [
     "google-adk>=2.9.0,<3.0.0",
+    "google-cloud-bigquery>=3.0.0",
     "python-dotenv>=1.0.0",
 ]
 

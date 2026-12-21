@@ -55,9 +55,9 @@ def test_ai_studio_mode_uses_web_search_only() -> None:
             "GOOGLE_GENAI_USE_VERTEXAI": "False",
             "MODEL_NAME": "gemini-3.5-flash",
             "DATA_STORE_DATASEBRAE": "",
-            "DATA_STORE_PORTFOLIO": "",
             "DATA_STORE_SHAREPOINT": "",
             "DATA_STORE_ONEDRIVE": "",
+            "PORTFOLIO_PROJECT_ID": "",
         }
     )
     tool_names = [t.agent.name for t in agent_mod.SEBRAE_RESEARCH_TOOLS]
@@ -74,9 +74,9 @@ def test_vertex_mode_with_datastores_loads_all_subagents() -> None:
                 "GOOGLE_CLOUD_PROJECT": "test-project",
                 "MODEL_NAME": "gemini-3.5-flash",
                 "DATA_STORE_DATASEBRAE": "projects/123/locations/global/collections/default_collection/dataStores/ds1",
-                "DATA_STORE_PORTFOLIO": "projects/123/locations/global/collections/default_collection/dataStores/ds2",
                 "DATA_STORE_SHAREPOINT": "projects/123/locations/global/collections/default_collection/dataStores/ds3",
                 "DATA_STORE_ONEDRIVE": "projects/123/locations/global/collections/default_collection/dataStores/ds4",
+                "PORTFOLIO_PROJECT_ID": "test-portfolio-project",
             }
         )
     tool_names = [t.agent.name for t in agent_mod.SEBRAE_RESEARCH_TOOLS]
@@ -87,3 +87,69 @@ def test_vertex_mode_with_datastores_loads_all_subagents() -> None:
         "agente_onedrive",
         "agente_web",
     ]
+    portfolio_tool_names = [
+        getattr(t, "__name__", getattr(t, "name", ""))
+        for t in agent_mod.agente_portfolio.tools
+    ]
+    assert portfolio_tool_names == [
+        "buscar_portfolio_sebrae",
+        "obter_detalhes_item",
+    ]
+
+
+def test_portfolio_tools_validation_and_query() -> None:
+    """Verify BigQuery portfolio tools validate inputs and format mocked results."""
+    from app import portfolio_tools
+
+    with patch.object(portfolio_tools.config, "portfolio_project_id", "test-portfolio-project"):
+        empty_res = portfolio_tools.buscar_portfolio_sebrae("")
+        assert empty_res["status"] == "erro"
+
+        bad_tipo = portfolio_tools.buscar_portfolio_sebrae("fluxo de caixa", tipo_item="INVALIDO")
+        assert bad_tipo["status"] == "erro"
+
+        mock_row = {
+            "id_catalogo": "PRODUTO:101",
+            "id_item": "101",
+            "tipo_item": "PRODUTO",
+            "nm_item": "Consultoria Financeira",
+            "ds_categoria": "Finanças",
+            "ds_instrumento": "Consultoria",
+            "ds_setor": "Serviços",
+            "ds_segmento": "ME",
+            "dt_vigencia": "2026-12-31",
+            "similaridade": 0.9123,
+            "conteudo_texto": "Apoio na organização de fluxo de caixa.",
+        }
+        mock_client = MagicMock()
+        mock_client.query.return_value.result.return_value = [mock_row]
+
+        with patch.object(portfolio_tools, "_get_bq_client", return_value=mock_client):
+            res = portfolio_tools.buscar_portfolio_sebrae(
+                "fluxo de caixa", tipo_item="produto", instrumento="Consultoria"
+            )
+            assert res["status"] == "sucesso"
+            assert res["total_encontrados"] == 1
+            assert res["itens"][0]["id_catalogo"] == "PRODUTO:101"
+
+        detail_row = {
+            "id_catalogo": "PRODUTO:101",
+            "id_item": "101",
+            "tipo_item": "PRODUTO",
+            "nm_item": "Consultoria Financeira",
+            "ds_categoria": "Finanças",
+            "ds_instrumento": "Consultoria",
+            "ds_setor": "Serviços",
+            "ds_segmento": "ME",
+            "ds_status": "Ativo",
+            "dt_vigencia": "2026-12-31",
+            "conteudo_texto": "Descrição completa.",
+            "metadados_json": '{"vl_custo": 0, "in_disponivel_rae": true}',
+            "dt_extracao_origem": "2026-12-01",
+            "dt_atualizacao": "2026-12-10",
+        }
+        mock_client.query.return_value.result.return_value = [detail_row]
+        with patch.object(portfolio_tools, "_get_bq_client", return_value=mock_client):
+            detail_res = portfolio_tools.obter_detalhes_item("PRODUTO:101")
+            assert detail_res["status"] == "sucesso"
+            assert detail_res["item"]["metadados"]["vl_custo"] == 0

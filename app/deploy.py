@@ -30,6 +30,7 @@ adk_app = AdkApp(
 
 REQUIREMENTS = [
     "google-cloud-aiplatform[agent_engines,adk]>=1.158.0",
+    "google-cloud-bigquery>=3.0.0",
     "google-adk>=2.9.0",
     "cloudpickle",
     "pydantic",
@@ -43,9 +44,13 @@ deploy_env_vars = {
         for key, val in {
             "MODEL_NAME": config.worker_model,
             "DATA_STORE_DATASEBRAE": config.datasebrae_data_store_id,
-            "DATA_STORE_PORTFOLIO": config.portfolio_data_store_id,
             "DATA_STORE_SHAREPOINT": config.sharepoint_data_store_id,
             "DATA_STORE_ONEDRIVE": config.onedrive_data_store_id,
+            "PORTFOLIO_PROJECT_ID": config.portfolio_project_id,
+            "PORTFOLIO_DATASET": config.portfolio_dataset,
+            "PORTFOLIO_TABLE": config.portfolio_table,
+            "PORTFOLIO_MODEL": config.portfolio_model,
+            "PORTFOLIO_LOCATION": config.portfolio_location,
         }.items()
         if val
     },
