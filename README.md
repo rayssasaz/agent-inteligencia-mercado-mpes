@@ -1,4 +1,4 @@
-# Deep Search — Inteligência de Mercado e Apoio a MPEs (Sebrae-SP)
+# Deep Search — Inteligência de Mercado e Apoio a MPEs 
 
 Agente multiagente de pesquisa profunda construído com **Google Agent Development Kit (ADK)** e **Gemini**, personalizado para gerar **Dossiês de Inteligência de Mercado e Apoio a Micro e Pequenas Empresas (MEI, ME e EPP)** no contexto do Sebrae-SP.
 
